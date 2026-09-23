@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Packet captures
+*.pcap
+*.pcapng
+
+# Virtual machine files
+*.vdi
+*.vmdk
+*.vbox
+*.ova
+*.iso
+
+# Secrets / environment files
+.env
+*.key
+*.pem
+
+# Generated model files
+*.h5
+*.keras
+*.joblib
+*.pkl
+
+# Logs
+*.log
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Generated feature datasets
+data/processed/*.csv
