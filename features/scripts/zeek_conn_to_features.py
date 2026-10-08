@@ -5,8 +5,13 @@ from pathlib import Path
 
 import pandas as pd
 
+import numpy as np
+
 
 REQUIRED_COLUMNS = [
+    "ts",
+    "id.orig_h",
+    "id.resp_h",
     "id.resp_p",
     "duration",
     "orig_bytes",
@@ -50,6 +55,51 @@ def read_zeek_conn_log(conn_log_path):
     return pd.DataFrame(records)
 
 
+def add_scan_window_feature(df, window_seconds=5.0):
+    """
+    Add the number of distinct destination ports contacted by the same
+    source-destination host pair during the preceding 5 seconds,
+    including the current connection.
+    """
+
+    df = df.copy()
+
+    df["ts"] = pd.to_numeric(df["ts"], errors="coerce")
+    df["id.resp_p"] = pd.to_numeric(df["id.resp_p"], errors="coerce")
+
+    df = df.sort_values("ts").reset_index(drop=True)
+
+    scan_feature = pd.Series(0, index=df.index, dtype="int64")
+
+    for (_, _), group in df.groupby(
+        ["id.orig_h", "id.resp_h"],
+        sort=False,
+    ):
+        indices = group.index.to_list()
+
+        for position, current_index in enumerate(indices):
+            current_time = df.loc[current_index, "ts"]
+
+            window_start = current_time - window_seconds
+
+            window_indices = [
+                index
+                for index in indices[: position + 1]
+                if df.loc[index, "ts"] >= window_start
+            ]
+
+            distinct_ports = df.loc[
+                window_indices,
+                "id.resp_p",
+            ].nunique()
+
+            scan_feature.loc[current_index] = distinct_ports
+
+    df["distinct_dst_ports_5s"] = scan_feature
+
+    return df
+
+
 def build_features(df):
     missing = [column for column in REQUIRED_COLUMNS if column not in df.columns]
 
@@ -59,6 +109,7 @@ def build_features(df):
         )
 
     numeric_columns = [
+        "ts",
         "id.resp_p",
         "duration",
         "orig_bytes",
@@ -79,18 +130,19 @@ def build_features(df):
     df["resp_pkts"] = df["resp_pkts"].fillna(0)
     df["orig_ip_bytes"] = df["orig_ip_bytes"].fillna(0)
     df["resp_ip_bytes"] = df["resp_ip_bytes"].fillna(0)
-
     df["duration"] = df["duration"].fillna(0)
+
+    df = add_scan_window_feature(df)
 
     df["total_bytes"] = df["orig_bytes"] + df["resp_bytes"]
     df["total_pkts"] = df["orig_pkts"] + df["resp_pkts"]
 
     df["bytes_per_packet"] = (
-        df["total_bytes"] / df["total_pkts"].replace(0, pd.NA)
+        df["total_bytes"] / df["total_pkts"].replace(0, np.nan)
     ).fillna(0)
 
     df["packets_per_second"] = (
-        df["total_pkts"] / df["duration"].replace(0, pd.NA)
+        df["total_pkts"] / df["duration"].replace(0, np.nan)
     ).fillna(0)
 
     return df[
@@ -108,6 +160,7 @@ def build_features(df):
             "total_pkts",
             "bytes_per_packet",
             "packets_per_second",
+            "distinct_dst_ports_5s",
         ]
     ]
 

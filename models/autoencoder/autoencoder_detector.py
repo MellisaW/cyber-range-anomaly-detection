@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 
+import sys
 from pathlib import Path
+
+# Ensure repository root is in Python's search path
+project_root = Path(__file__).resolve().parents[2]
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
 import numpy as np
 import pandas as pd
 import joblib
-from sklearn.preprocessing import StandardScaler
 from tensorflow import keras
+from models.common.scaling import load_scaler
 
 
 FEATURE_COLUMNS = [
@@ -23,6 +29,7 @@ FEATURE_COLUMNS = [
     "total_pkts",
     "bytes_per_packet",
     "packets_per_second",
+    "distinct_dst_ports_5s",
 ]
 
 
@@ -66,26 +73,14 @@ def reconstruction_errors(model, X):
 
 
 def main():
-    project_root = Path(__file__).resolve().parents[2]
-
-    benign_train_path = (
+    benign_path = (
         project_root / "data" / "processed"
-        / "benign_phase3_zeek_features.csv"
-    )
-
-    benign_validation_path = (
-        project_root / "data" / "processed"
-        / "benign_phase3_validation_zeek_features.csv"
-    )
-
-    benign_test_path = (
-        project_root / "data" / "processed"
-        / "benign_zeek_features.csv"
+        / "benign_diverse_zeek_features.csv"
     )
 
     reconnaissance_path = (
         project_root / "data" / "processed"
-        / "reconnaissance_zeek_features.csv"
+        / "reconnaissance_zeek_features_v2.csv"
     )
 
     model_path = (
@@ -94,8 +89,8 @@ def main():
     )
 
     scaler_path = (
-        project_root / "models" / "autoencoder"
-        / "autoencoder_scaler.joblib"
+        project_root / "models" / "common"
+        / "scaler.joblib"
     )
 
     results_path = (
@@ -105,26 +100,34 @@ def main():
 
     print("Loading datasets...")
 
-    benign_train = load_features(benign_train_path)
-    benign_validation = load_features(benign_validation_path)
-    benign_test = load_features(benign_test_path)
+    benign = load_features(benign_path)
     reconnaissance = load_features(reconnaissance_path)
 
-    print(f"Benign training records:     {len(benign_train)}")
-    print(f"Benign validation records:   {len(benign_validation)}")
-    print(f"Benign test records:         {len(benign_test)}")
-    print(f"Reconnaissance records:      {len(reconnaissance)}")
+    benign = benign.reset_index(drop=True)
+
+    n_total = len(benign)
+    train_end = int(n_total * 0.60)
+    val_end = int(n_total * 0.80)
+
+    benign_train = benign.iloc[:train_end].copy()
+    benign_validation = benign.iloc[train_end:val_end].copy()
+    benign_test = benign.iloc[val_end:].copy()
 
     X_train = benign_train[FEATURE_COLUMNS]
     X_validation = benign_validation[FEATURE_COLUMNS]
     X_benign_test = benign_test[FEATURE_COLUMNS]
     X_recon = reconnaissance[FEATURE_COLUMNS]
 
-    print("\nScaling features...")
+    print(f"Benign total:        {len(benign)}")
+    print(f"Benign training:     {len(X_train)}")
+    print(f"Benign validation:   {len(X_validation)}")
+    print(f"Benign test:         {len(X_benign_test)}")
+    print(f"Reconnaissance:      {len(X_recon)}")
 
-    scaler = StandardScaler()
+    print("\nLoading shared scaler...")
+    scaler = load_scaler(scaler_path)
 
-    X_train_scaled = scaler.fit_transform(X_train)
+    X_train_scaled = scaler.transform(X_train)
     X_validation_scaled = scaler.transform(X_validation)
     X_benign_test_scaled = scaler.transform(X_benign_test)
     X_recon_scaled = scaler.transform(X_recon)
@@ -171,8 +174,8 @@ def main():
         X_recon_scaled,
     )
 
-    # Calibrate the threshold using fresh benign validation traffic.
-    threshold = pd.Series(validation_errors).quantile(0.95)
+    # Calibrate threshold using validation errors (85th percentile -> 15% allowance)
+    threshold = pd.Series(validation_errors).quantile(0.85)
 
     benign_predictions = benign_test_errors > threshold
     recon_predictions = recon_errors > threshold
@@ -196,12 +199,12 @@ def main():
     )
 
     print("\n=== Autoencoder Results ===")
-    print(f"Threshold:       {threshold:.6f}")
-    print(f"True positives:  {true_positives}")
-    print(f"False negatives: {false_negatives}")
-    print(f"False positives: {false_positives}")
-    print(f"True negatives:  {true_negatives}")
-    print(f"Detection rate:  {detection_rate:.4f}")
+    print(f"Threshold:           {threshold:.6f}")
+    print(f"True positives:      {true_positives}")
+    print(f"False negatives:     {false_negatives}")
+    print(f"False positives:     {false_positives}")
+    print(f"True negatives:      {true_negatives}")
+    print(f"Detection rate:      {detection_rate:.4f}")
     print(f"False-positive rate: {false_positive_rate:.4f}")
 
     results = pd.concat(
@@ -229,10 +232,8 @@ def main():
     results.to_csv(results_path, index=False)
 
     model.save(model_path)
-    joblib.dump(scaler, scaler_path)
 
     print(f"\nSaved model to:   {model_path}")
-    print(f"Saved scaler to:  {scaler_path}")
     print(f"Saved results to: {results_path}")
 
 

@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
 
+import sys
 from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 
 import joblib
 import pandas as pd
 from sklearn.ensemble import IsolationForest
+
+from models.common.scaling import fit_and_save_scaler
+
 
 FEATURE_COLUMNS = [
     "duration",
@@ -20,6 +30,7 @@ FEATURE_COLUMNS = [
     "total_pkts",
     "bytes_per_packet",
     "packets_per_second",
+    "distinct_dst_ports_5s",
 ]
 
 
@@ -40,19 +51,14 @@ def load_features(path):
 def main():
     project_root = Path(__file__).resolve().parents[2]
 
-    benign_train_path = (
+    benign_path = (
         project_root / "data" / "processed"
-        / "benign_phase3_zeek_features.csv"
-    )
-
-    benign_test_path = (
-        project_root / "data" / "processed"
-        / "benign_zeek_features.csv"
+        / "benign_diverse_zeek_features.csv"
     )
 
     recon_path = (
         project_root / "data" / "processed"
-        / "reconnaissance_zeek_features.csv"
+        / "reconnaissance_zeek_features_v2.csv"
     )
 
     model_path = (
@@ -60,34 +66,57 @@ def main():
         / "isolation_forest_model.joblib"
     )
 
+    scaler_path = (
+        project_root / "models" / "common"
+        / "scaler.joblib"
+    )
+
     results_path = (
         project_root / "data" / "processed"
-        / "isolation_forest_phase3_results.csv"
+        / "isolation_forest_phase4_results.csv"
     )
 
     print("Loading datasets...")
 
-    benign_train = load_features(benign_train_path)
-    benign_test = load_features(benign_test_path)
+    benign = load_features(benign_path)
     reconnaissance = load_features(recon_path)
 
+    # Preserve chronological order from the captured traffic.
+    benign = benign.reset_index(drop=True)
+
+    # Deterministic chronological split:
+    # 60% training, 20% validation, 20% held-out test.
+    n = len(benign)
+
+    train_end = int(n * 0.60)
+    validation_end = int(n * 0.80)
+
+    benign_train = benign.iloc[:train_end].copy()
+    benign_validation = benign.iloc[train_end:validation_end].copy()
+    benign_test = benign.iloc[validation_end:].copy()
+
     X_train = benign_train[FEATURE_COLUMNS]
+    X_validation = benign_validation[FEATURE_COLUMNS]
     X_benign_test = benign_test[FEATURE_COLUMNS]
     X_recon = reconnaissance[FEATURE_COLUMNS]
 
-    validation_path = (
-        project_root / "data" / "processed"
-        / "benign_phase3_validation_zeek_features.csv"
+    print(f"Benign total:       {len(benign)}")
+    print(f"Benign training:    {len(X_train)}")
+    print(f"Benign validation:  {len(X_validation)}")
+    print(f"Benign test:        {len(X_benign_test)}")
+    print(f"Reconnaissance:     {len(X_recon)}")
+
+    print("\nFitting shared scaler on benign training data...")
+
+    scaler = fit_and_save_scaler(
+        X_train,
+        scaler_path,
     )
 
-    benign_validation = load_features(validation_path)
-    X_validation = benign_validation[FEATURE_COLUMNS]
-
-    print(f"Benign validation records: {len(X_validation)}")
-
-    print(f"Benign training records: {len(X_train)}")
-    print(f"Benign test records:     {len(X_benign_test)}")
-    print(f"Reconnaissance records:  {len(X_recon)}")
+    X_train_scaled = scaler.transform(X_train)
+    X_validation_scaled = scaler.transform(X_validation)
+    X_benign_test_scaled = scaler.transform(X_benign_test)
+    X_recon_scaled = scaler.transform(X_recon)
 
     print("\nTraining Isolation Forest...")
 
@@ -98,32 +127,18 @@ def main():
         n_jobs=-1,
     )
 
-    model.fit(X_train)
+    model.fit(X_train_scaled)
 
     # sklearn decision_function:
     # higher = more normal
-    # lower = more anomalous
-    train_scores = model.decision_function(X_train)
+    # lower = more anomalous.
 
-    benign_test_scores = model.decision_function(X_benign_test)
-    recon_scores = model.decision_function(X_recon)
+    validation_scores = model.decision_function(X_validation_scaled)
+    benign_test_scores = model.decision_function(X_benign_test_scaled)
+    recon_scores = model.decision_function(X_recon_scaled)
 
-    # Initial threshold:
-    # bottom 5% of benign training scores are treated as anomalous.
-
-    validation_path = (
-        project_root / "data" / "processed"
-        / "benign_phase3_validation_zeek_features.csv"
-    )
-
-    benign_validation = load_features(validation_path)
-    X_validation = benign_validation[FEATURE_COLUMNS]
-
-    validation_scores = model.decision_function(X_validation)
-
-    # Calibrate the anomaly threshold using fresh benign validation traffic.
-    threshold = pd.Series(validation_scores).quantile(0.05)
-
+    # Calibrate threshold using fresh benign validation traffic.
+    threshold = pd.Series(validation_scores).quantile(0.15)
 
     benign_predictions = benign_test_scores < threshold
     recon_predictions = recon_scores < threshold
@@ -147,12 +162,12 @@ def main():
     )
 
     print("\n=== Isolation Forest Results ===")
-    print(f"Threshold:       {threshold:.6f}")
-    print(f"True positives:  {true_positives}")
-    print(f"False negatives: {false_negatives}")
-    print(f"False positives: {false_positives}")
-    print(f"True negatives:  {true_negatives}")
-    print(f"Detection rate:  {detection_rate:.4f}")
+    print(f"Threshold:           {threshold:.6f}")
+    print(f"True positives:      {true_positives}")
+    print(f"False negatives:     {false_negatives}")
+    print(f"False positives:     {false_positives}")
+    print(f"True negatives:      {true_negatives}")
+    print(f"Detection rate:      {detection_rate:.4f}")
     print(f"False-positive rate: {false_positive_rate:.4f}")
 
     results = pd.concat(
@@ -188,7 +203,8 @@ def main():
         model_path,
     )
 
-    print(f"\nSaved model to:   {model_path}")
+    print(f"\nSaved scaler to:  {scaler_path}")
+    print(f"Saved model to:   {model_path}")
     print(f"Saved results to: {results_path}")
 
 
