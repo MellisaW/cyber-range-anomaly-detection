@@ -1,95 +1,99 @@
 #!/usr/bin/env python3
 
 from pathlib import Path
-import numpy as np
 import pandas as pd
-import joblib
+
 
 def main():
     project_root = Path(__file__).resolve().parents[2]
 
-    if_results_path = project_root / "data" / "processed" / "isolation_forest_phase4_results.csv"
-    ae_results_path = project_root / "data" / "processed" / "autoencoder_phase4_results.csv"
-    hybrid_results_path = project_root / "data" / "processed" / "hybrid_phase4_results.csv"
+    data_dir = project_root / "data" / "processed"
+    if_results_path = data_dir / "isolation_forest_phase4_results.csv"
+    ae_results_path = data_dir / "autoencoder_phase4_results.csv"
+    hybrid_results_path = data_dir / "hybrid_phase4_results.csv"
 
-    print("Loading Isolation Forest and Autoencoder phase 4 evaluation results...")
+    print("Loading Isolation Forest and Autoencoder evaluation results...")
 
     df_if = pd.read_csv(if_results_path)
     df_ae = pd.read_csv(ae_results_path)
 
-    # Merge results on index/source/label
+    required_if = {"label", "source", "anomaly_score", "predicted_anomaly"}
+    required_ae = {"label", "source", "reconstruction_error", "predicted_anomaly"}
+
+    if not required_if.issubset(df_if.columns):
+        raise ValueError("Isolation Forest results are missing required columns.")
+
+    if not required_ae.issubset(df_ae.columns):
+        raise ValueError("Autoencoder results are missing required columns.")
+
+    if len(df_if) != len(df_ae):
+        raise ValueError(
+            f"Result row counts differ: IF={len(df_if)}, AE={len(df_ae)}"
+        )
+
+    # Validate that row-by-row fusion is safe.
+    for column in ("label", "source"):
+        if not df_if[column].equals(df_ae[column]):
+            raise ValueError(
+                f"IF and AE results do not match in row order for '{column}'."
+            )
+
     df = pd.DataFrame({
         "source": df_if["source"],
         "label": df_if["label"],
         "if_score": df_if["anomaly_score"],
-        "if_pred": df_if["predicted_anomaly"],
+        "if_pred": df_if["predicted_anomaly"].astype(bool),
         "ae_error": df_ae["reconstruction_error"],
-        "ae_pred": df_ae["predicted_anomaly"],
+        "ae_pred": df_ae["predicted_anomaly"].astype(bool),
     })
 
-    print(f"Total merged evaluation records: {len(df)}")
+    print(f"Validated evaluation records: {len(df)}")
 
-    # Strategy 1: Logical OR Fusion
     df["or_pred"] = df["if_pred"] | df["ae_pred"]
-
-    # Strategy 2: Logical AND Fusion
     df["and_pred"] = df["if_pred"] & df["ae_pred"]
+
+    strategies = [
+        ("Isolation Forest Only", "if_pred"),
+        ("Autoencoder Only", "ae_pred"),
+        ("Hybrid OR-Gate (IF | AE)", "or_pred"),
+        ("Hybrid AND-Gate (IF & AE)", "and_pred"),
+    ]
 
     print("\n================ HYBRID FUSION RESULTS ================")
 
-    for strategy, col in [("Isolation Forest Only", "if_pred"),
-                         ("Autoencoder Only", "ae_pred"),
-                         ("Hybrid OR-Gate (IF | AE)", "or_pred"),
-                         ("Hybrid AND-Gate (IF & AE)", "and_pred")]:
+    for strategy, column in strategies:
+        benign = df["source"] == "held_out_benign"
+        attack = df["source"] == "reconnaissance"
 
-        benign_mask = df["source"] == "held_out_benign"
-        recon_mask = df["source"] == "reconnaissance"
+        if not benign.any() or not attack.any():
+            raise ValueError("Expected both held-out benign and reconnaissance records.")
 
-        fp = df[benign_mask][col].sum()
-        tn = (~df[benign_mask][col]).sum()
+        fp = int(df.loc[benign, column].sum())
+        tn = int((~df.loc[benign, column]).sum())
+        tp = int(df.loc[attack, column].sum())
+        fn = int((~df.loc[attack, column]).sum())
 
-        tp = df[recon_mask][col].sum()
-        fn = (~df[recon_mask][col]).sum()
-
-#        fpr = fp / len(df[benign_mask]) if len(df[benign_mask]) else 0
-#        dr = tp / len(df[recon_mask]) if len(df[recon_mask]) else 0
-
-#        print(f"\n--- {strategy} ---")
-#        print(f"True Positives:      {tp:4d} / {len(df[recon_mask])}")
-#        print(f"False Positives:     {fp:4d} / {len(df[benign_mask])}")
-#        print(f"Detection Rate (DR): {dr:.4%}")
-#        print(f"False Alarm Rate (FPR): {fpr:.4%}")
-#
-
-
-        fpr = fp / len(df[benign_mask]) if len(df[benign_mask]) else 0
-        recall = tp / (tp + fn) if (tp + fn) else 0
-        precision = tp / (tp + fp) if (tp + fp) else 0
+        precision = tp / (tp + fp) if tp + fp else 0
+        recall = tp / (tp + fn) if tp + fn else 0
         f1 = (
             2 * precision * recall / (precision + recall)
-            if (precision + recall)
-            else 0
+            if precision + recall else 0
         )
-
-        # In this binary evaluation, Detection Rate is equivalent to Recall.
-        dr = recall
+        fpr = fp / (fp + tn) if fp + tn else 0
 
         print(f"\n--- {strategy} ---")
-        print(f"True Positives:      {tp:4d}")
-        print(f"True Negatives:      {tn:4d}")
-        print(f"False Positives:     {fp:4d}")
-        print(f"False Negatives:     {fn:4d}")
+        print(f"True Positives:       {tp}")
+        print(f"True Negatives:       {tn}")
+        print(f"False Positives:      {fp}")
+        print(f"False Negatives:      {fn}")
         print(f"Precision:            {precision:.4%}")
-        print(f"Recall:               {recall:.4%}")
+        print(f"Recall / Detection:   {recall:.4%}")
         print(f"F1-score:             {f1:.4f}")
-        print(f"Detection Rate (DR):  {dr:.4%}")
-        print(f"False Alarm Rate (FPR): {fpr:.4%}")
-
-
-
+        print(f"False-positive rate:  {fpr:.4%}")
 
     df.to_csv(hybrid_results_path, index=False)
-    print(f"\nSaved hybrid fusion evaluation results to: {hybrid_results_path}")
+    print(f"\nSaved hybrid results to: {hybrid_results_path}")
+
 
 if __name__ == "__main__":
     main()

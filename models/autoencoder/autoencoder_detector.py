@@ -8,11 +8,23 @@ project_root = Path(__file__).resolve().parents[2]
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
+
+import random
+import tensorflow as tf
+
 import numpy as np
 import pandas as pd
 import joblib
 from tensorflow import keras
 from models.common.scaling import load_scaler
+
+
+SEED = 42
+
+random.seed(SEED)
+np.random.seed(SEED)
+tf.keras.utils.set_random_seed(SEED)
+tf.config.experimental.enable_op_determinism()
 
 
 FEATURE_COLUMNS = [
