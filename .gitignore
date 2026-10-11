@@ -40,3 +40,10 @@ Thumbs.db
 
 # Generated feature datasets
 data/processed/*.csv
+
+# UNSW-NB15 benchmark data downloaded separately
+/data/external/unsw-nb15/UNSW_NB15_training-set.csv
+/data/external/unsw-nb15/UNSW_NB15_testing-set.csv
+
+# Generated per-record benchmark predictions
+/data/processed/unsw_nb15/unsw_nb15_test_predictions.csv

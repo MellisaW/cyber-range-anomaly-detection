@@ -1,0 +1,11 @@
+attack_category,metric,records,detected_or_flagged,rate_percent
+Analysis,detection_rate,677,0,0.0
+Backdoor,detection_rate,583,0,0.0
+DoS,detection_rate,4089,19,0.4647
+Exploits,detection_rate,11132,40,0.3593
+Fuzzers,detection_rate,6062,14,0.2309
+Generic,detection_rate,18871,7922,41.9798
+Normal,false_positive_rate,37000,325,0.8784
+Reconnaissance,detection_rate,3496,0,0.0
+Shellcode,detection_rate,378,0,0.0
+Worms,detection_rate,44,1,2.2727
