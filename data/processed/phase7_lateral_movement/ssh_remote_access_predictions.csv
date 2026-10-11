@@ -1,0 +1,2 @@
+label,source,destination_port,if_score,if_threshold,if_pred,ae_error,ae_threshold,ae_pred,hybrid_and_pred,hybrid_or_pred
+held_out_remote_access,phase7_ssh_remote_access,22,-0.12557156769131184,-0.02493965518537261,True,0.057767079741884185,0.03580568,True,True,True

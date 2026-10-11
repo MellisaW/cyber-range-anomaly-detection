@@ -1,0 +1,9 @@
+2026-10-11T17:11:22-04:00
+/etc/ssh/ssh_config line 52: Unsupported option "gssapiauthentication"
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+DESKTOP-OJUL716
+desktop-ojul716\elisa
+SSH command exit status: 
+2026-10-11T17:11:29-04:00
