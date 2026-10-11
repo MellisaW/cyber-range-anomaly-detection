@@ -1,0 +1,5 @@
+scenario,flows,if_flagged,ae_flagged,hybrid_and_flagged,hybrid_or_flagged,ground_truth_status,interpretation,if_flag_rate_pct,ae_flag_rate_pct,hybrid_and_flag_rate_pct,hybrid_or_flag_rate_pct
+Phase 4 benign baseline,127,9,5,2,12,Benign baseline; flags are false positives,Baseline false-positive rates,7.09,3.94,1.57,9.45
+Phase 4 reconnaissance,1000,998,998,997,999,Recorded reconnaissance scenario,Detection rates against the labelled scenario,99.8,99.8,99.7,99.9
+Mixed-service capture,104,32,91,20,103,Mixed traffic; not all flows confirmed as attacks,Flag rates only; do not interpret as recall,30.77,87.5,19.23,99.04
+Controlled failed SSH authentication,5,5,0,0,5,Five failed SSH authentications using a nonexistent username,"Small controlled test; IF flags all five, AE flags none",100.0,0.0,0.0,100.0
