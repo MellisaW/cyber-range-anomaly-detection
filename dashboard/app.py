@@ -103,9 +103,52 @@ def load_phase4():
     return data, rows
 
 
+"""
 def load_scenario_summary():
     df = read_csv("data/processed/phase6_consolidated_summary.csv")
     return df.to_dict(orient="records") if df is not None else []
+"""
+
+
+
+def load_scenario_summary():
+    scenarios_dir = ROOT / "data/processed/scenarios"
+    if not scenarios_dir.exists():
+        return []
+
+    summary = []
+    for filepath in sorted(scenarios_dir.glob("*_predictions.csv")):
+        scenario_name = filepath.name.replace("_predictions.csv", "")
+        df = pd.read_csv(filepath)
+        if df.empty:
+            continue
+
+        flows = len(df)
+        if_flagged = int(df["if_pred"].map(as_bool).sum())
+        ae_flagged = int(df["ae_pred"].map(as_bool).sum())
+        and_flagged = int(df["hybrid_and_pred"].map(as_bool).sum())
+        or_flagged = int(df["hybrid_or_pred"].map(as_bool).sum())
+
+        summary.append({
+            "scenario": scenario_name,
+            "flows": flows,
+            "if_flagged": if_flagged,
+            "if_flag_rate_pct": f"{(if_flagged / flows) * 100:.2f}",
+            "ae_flagged": ae_flagged,
+            "ae_flag_rate_pct": f"{(ae_flagged / flows) * 100:.2f}",
+            "hybrid_and_flagged": and_flagged,
+            "hybrid_and_flag_rate_pct": f"{(and_flagged / flows) * 100:.2f}",
+            "hybrid_or_flagged": or_flagged,
+            "hybrid_or_flag_rate_pct": f"{(or_flagged / flows) * 100:.2f}",
+            "interpretation": f"Evaluated scenario ({flows} records)",
+        })
+
+    return summary
+
+
+
+
+
 
 
 def load_phase7():

@@ -55,50 +55,29 @@ def read_zeek_conn_log(conn_log_path):
     return pd.DataFrame(records)
 
 
-def add_scan_window_feature(df, window_seconds=5.0):
-    """
-    Add the number of distinct destination ports contacted by the same
-    source-destination host pair during the preceding 5 seconds,
-    including the current connection.
-    """
+def add_scan_window_feature(df):
+    if df.empty or 'ts' not in df.columns:
+        df['distinct_dst_ports_5s'] = 1
+        return df
 
-    df = df.copy()
+    # Fast time-series rolling window without nested index alignment
+    df['ts_dt'] = pd.to_datetime(df['ts'], unit='s')
+    df = df.sort_values('ts_dt').reset_index(drop=True)
 
-    df["ts"] = pd.to_numeric(df["ts"], errors="coerce")
-    df["id.resp_p"] = pd.to_numeric(df["id.resp_p"], errors="coerce")
+    # Calculate rolling distinct destination ports per source IP
+    res = (
+        df.set_index('ts_dt')
+        .groupby('id.orig_h')['id.resp_p']
+        .rolling('5s')
+        .apply(lambda x: len(np.unique(x)), raw=True)
+        .reset_index(level=0, drop=True)
+        .values
+    )
 
-    df = df.sort_values("ts").reset_index(drop=True)
-
-    scan_feature = pd.Series(0, index=df.index, dtype="int64")
-
-    for (_, _), group in df.groupby(
-        ["id.orig_h", "id.resp_h"],
-        sort=False,
-    ):
-        indices = group.index.to_list()
-
-        for position, current_index in enumerate(indices):
-            current_time = df.loc[current_index, "ts"]
-
-            window_start = current_time - window_seconds
-
-            window_indices = [
-                index
-                for index in indices[: position + 1]
-                if df.loc[index, "ts"] >= window_start
-            ]
-
-            distinct_ports = df.loc[
-                window_indices,
-                "id.resp_p",
-            ].nunique()
-
-            scan_feature.loc[current_index] = distinct_ports
-
-    df["distinct_dst_ports_5s"] = scan_feature
-
+    df['distinct_dst_ports_5s'] = res
+    df['distinct_dst_ports_5s'] = df['distinct_dst_ports_5s'].fillna(1).astype(int)
+    df.drop(columns=['ts_dt'], inplace=True, errors='ignore')
     return df
-
 
 def build_features(df):
     missing = [column for column in REQUIRED_COLUMNS if column not in df.columns]

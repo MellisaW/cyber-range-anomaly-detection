@@ -1,0 +1,5 @@
+label,duration,orig_bytes,resp_bytes,orig_pkts,resp_pkts,orig_ip_bytes,resp_ip_bytes,id.resp_p,ip_proto,total_bytes,total_pkts,bytes_per_packet,packets_per_second,distinct_dst_ports_5s
+smb_authenticated_share_access,8.692864,2127,2080,16,13,2787,2612,445,6,4207,29,145.06896551724137,3.3360696773813556,1
+smb_authenticated_share_access,6.087465,1797,1412,15,12,2417,1904,445,6,3209,27,118.85185185185185,4.435343776103847,1
+smb_authenticated_share_access,8.257037,1781,1412,15,12,2401,1904,445,6,3193,27,118.25925925925925,3.2699381146045488,1
+smb_authenticated_share_access,32.098358,1750,1544,19,12,2530,2036,445,6,3294,31,106.25806451612904,0.965781489507968,1

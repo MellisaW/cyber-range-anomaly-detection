@@ -1,0 +1,9 @@
+label,source,destination_port,if_score,if_threshold,if_pred,ae_error,ae_threshold,ae_pred,hybrid_and_pred,hybrid_or_pred
+smb_denied_auth,phase7_smb_lateral,445,0.023921350963443222,-0.02493965518537261,False,0.025337419604053422,0.03580568,False,False,False
+smb_authenticated_share_access,phase7_smb_lateral,445,-0.03744521075155072,-0.02493965518537261,True,0.02646252114721171,0.03580568,False,False,True
+smb_authenticated_share_access,phase7_smb_lateral,445,-0.02473449973158337,-0.02493965518537261,False,0.027366451145236205,0.03580568,False,False,False
+smb_authenticated_share_access,phase7_smb_lateral,445,-0.023653165626815187,-0.02493965518537261,False,0.03729932430113449,0.03580568,True,False,True
+smb_authenticated_share_access,phase7_smb_lateral,445,-0.06169555964514062,-0.02493965518537261,True,0.23938452863862322,0.03580568,True,True,True
+smb_file_operations,phase7_smb_lateral,445,-0.21746334668892342,-0.02493965518537261,True,18.84995641891061,0.03580568,True,True,True
+smb_admin_activity,phase7_smb_lateral,445,-0.216724997406456,-0.02493965518537261,True,5.968411853749649,0.03580568,True,True,True
+smb_admin_activity,phase7_smb_lateral,445,-0.21438626400395966,-0.02493965518537261,True,6.458548879165558,0.03580568,True,True,True

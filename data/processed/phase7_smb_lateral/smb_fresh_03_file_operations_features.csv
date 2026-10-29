@@ -1,0 +1,2 @@
+label,duration,orig_bytes,resp_bytes,orig_pkts,resp_pkts,orig_ip_bytes,resp_ip_bytes,id.resp_p,ip_proto,total_bytes,total_pkts,bytes_per_packet,packets_per_second,distinct_dst_ports_5s
+held_out_smb_file_operations,101.555122,5373,63110,64,47,7953,65002,445,6,68483,111,616.9639639639639,1.0930024780040144,1
