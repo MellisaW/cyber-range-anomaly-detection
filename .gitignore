@@ -47,3 +47,23 @@ data/processed/*.csv
 
 # Generated per-record benchmark predictions
 /data/processed/unsw_nb15/unsw_nb15_test_predictions.csv
+
+
+
+# Local binary files and temporary artifacts
+*.bin
+pass.txt
+users.txt
+smb_lab_downloaded.txt
+pd
+
+# Local SSH test artifact
+data/processed/phase6_ssh/ssh_source_ports.txt
+
+
+# Evaluation backups
+evaluation/*.bak
+
+# Local raw packet captures
+data/raw/port_scan/
+data/raw/smb_lateral_fresh/
